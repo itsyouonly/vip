@@ -2,7 +2,7 @@
 require __DIR__ . '/lib.php';
 session_start();
 $s = settings();
-$msg = '';
+$msg = $_SESSION['flash'] ?? ''; unset($_SESSION['flash']);
 if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(16));
 $csrf_ok = isset($_POST['csrf']) && hash_equals($_SESSION['csrf'], $_POST['csrf']);
 
@@ -23,7 +23,15 @@ if (empty($s['pass_hash'])) {
     $page = 'dash';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && $csrf_ok) {
         $a = $_POST['action'] ?? '';
-        if ($a === 'save') {
+        if ($a === 'connect') {
+            if (empty($s['app_id']) || empty($s['app_secret'])) { $msg = 'First save your Instagram App ID and App Secret below.'; }
+            else { $_SESSION['oauth_state'] = bin2hex(random_bytes(16));
+              header('Location: https://www.instagram.com/oauth/authorize?' . http_build_query(['client_id' => $s['app_id'], 'redirect_uri' => PUBLIC_URL . '/callback.php', 'response_type' => 'code', 'scope' => 'instagram_business_basic,instagram_business_content_publish', 'state' => $_SESSION['oauth_state']])); exit; }
+        } elseif ($a === 'app') {
+            if (trim($_POST['app_id'] ?? '') !== '') $s['app_id'] = trim($_POST['app_id']);
+            if (trim($_POST['app_secret'] ?? '') !== '') $s['app_secret'] = trim($_POST['app_secret']);
+            save_settings($s); $msg = 'App details saved. Now press Connect with Instagram.';
+        } elseif ($a === 'save') {
             if (trim($_POST['token'] ?? '') !== '') { $s['token'] = trim($_POST['token']); $s['refreshed_at'] = time(); unset($s['ig_user_id'], $s['username']); }
             $s['api_host'] = in_array($_POST['api_host'] ?? '', ['graph.instagram.com', 'graph.facebook.com']) ? $_POST['api_host'] : 'graph.instagram.com';
             if (trim($_POST['ig_user_id'] ?? '') !== '') $s['ig_user_id'] = trim($_POST['ig_user_id']);
@@ -78,7 +86,16 @@ $today = date('Y-m-d'); $posted = count($st['posted'] ?? []); $left = count(arra
 <div class="stat"><b><?= $left ?></b>still to post</div>
 <div class="stat"><b><?= empty($s['token']) ? '<span class="bad">No</span>' : (!empty($s['paused']) ? '<span class="bad">Paused</span>' : '<span class="ok">On</span>') ?></b>auto posting (daily 7 PM IST)</div>
 </div><br>
-<div class="card"><h2>Instagram connection</h2>
+<div class="card"><h2>Connect Instagram</h2>
+<p>Account: <?= !empty($s['username']) ? '<span class="ok">@' . $h($s['username']) . '</span>' : '<span class="bad">not connected</span>' ?></p>
+<form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?= $h($_SESSION['csrf']) ?>"><button name="action" value="connect" style="font-size:16px;padding:14px 22px">Connect with Instagram</button></form>
+<details style="margin-top:16px"<?= empty($s['app_id']) ? ' open' : '' ?>><summary>Instagram app settings (one time)</summary>
+<p style="font-size:13px;color:#74736d">From developers.facebook.com → your app → Instagram → API setup with Instagram login. Add this redirect URL there: <b><?= $h(PUBLIC_URL) ?>/callback.php</b></p>
+<form method="post"><input type="hidden" name="csrf" value="<?= $h($_SESSION['csrf']) ?>">
+<label>Instagram App ID</label><input type="text" name="app_id" value="<?= $h($s['app_id'] ?? '') ?>">
+<label>Instagram App Secret <?= !empty($s['app_secret']) ? '(saved — leave empty to keep it)' : '' ?></label><input type="password" name="app_secret" autocomplete="off">
+<button name="action" value="app">Save app details</button></form></details></div>
+<div class="card"><h2>Advanced: paste a token manually</h2>
 <p>Account: <?= !empty($s['username']) ? '@' . $h($s['username']) : (!empty($s['token']) ? 'token saved, press Test connection' : '<span class="bad">not connected</span>') ?></p>
 <form method="post"><input type="hidden" name="csrf" value="<?= $h($_SESSION['csrf']) ?>">
 <label>Access token <?= !empty($s['token']) ? '(saved — leave empty to keep it)' : '' ?></label><input type="password" name="token" autocomplete="off" placeholder="Paste your Instagram access token">
