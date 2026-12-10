@@ -1,0 +1,7 @@
+Options -Indexes
+<FilesMatch "^(cron|lib)\.php$">
+  Require all denied
+</FilesMatch>
+<Files "schedule.json">
+  Require all denied
+</Files>
